@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve cookie scope and SameSite during import, exclude unsupported partitions and containers, and interpret modern Firefox expiry values correctly. (#51, thanks @mergesort)
+
 ## 0.6.0 — 2026-11-05
 
 **Highlights:** Chrome Dev is supported as a Chromium cookie source.
