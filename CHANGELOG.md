@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.6.1 — 2026-12-05
+
+**Highlights:** Cookie imports preserve scope and SameSite policy, with isolation fixes that exclude unsupported partitions and containers.
+
 - Preserve cookie scope and SameSite during import, exclude unsupported partitions and containers, and interpret modern Firefox expiry values correctly. (#51, thanks @mergesort)
 
 ## 0.6.0 — 2026-11-05
