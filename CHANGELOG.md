@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.6.2 — 2026-12-21
+
+**Highlights:** Failed imports now clean up private database copies, and the Snappy decoder rejects lengths that overflow 32 bits.
+
 - Remove private temporary database copies even when a Chromium or Gecko import fails during copying.
 - Reject Snappy blocks whose declared length overflows 32 bits instead of accepting a truncated size.
 
