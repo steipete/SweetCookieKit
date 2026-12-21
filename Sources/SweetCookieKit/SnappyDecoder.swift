@@ -4,59 +4,42 @@ import Foundation
 
 enum SnappyDecoder {
     static func decompress(_ data: Data) -> Data? {
-        var reader = ByteReader(data)
-        guard let rawExpectedLength = reader.readVarint32() else { return nil }
-        let expectedLength = Int(rawExpectedLength)
+        var input = ArraySlice(data)
+        guard let expectedLength = self.readLength(&input) else { return nil }
         var output: [UInt8] = []
 
-        while reader.hasBytes {
-            guard let tag = reader.readUInt8() else { break }
+        while let tag = input.popFirst() {
             let type = tag & 0x03
+            let remaining = expectedLength - output.count
+            let length: Int
+            let offset: Int
             switch type {
             case 0:
-                let literalLength = Self.readLiteralLength(tag: tag, reader: &reader)
-                guard literalLength > 0,
-                      literalLength <= expectedLength - output.count,
-                      let literal = reader.readBytes(count: literalLength)
-                else {
-                    return nil
+                let literal = Int(tag >> 2)
+                if literal < 60 {
+                    length = literal + 1
+                } else {
+                    guard let size = self.readLittleEndian(&input, count: literal - 59) else { return nil }
+                    length = size + 1
                 }
-                output.append(contentsOf: literal)
+                guard length <= remaining, length <= input.count else { return nil }
+                output.append(contentsOf: input.prefix(length))
+                input.removeFirst(length)
+                continue
             case 1:
-                let length = Int((tag >> 2) & 0x7) + 4
-                guard let low = reader.readUInt8() else { return nil }
-                let offset = (Int(tag >> 5) << 8) | Int(low)
-                guard offset > 0 else { return nil }
-                guard Self.copyBytes(
-                    length: length,
-                    offset: offset,
-                    expectedLength: expectedLength,
-                    output: &output)
-                else { return nil }
-            case 2:
-                let length = Int(tag >> 2) + 1
-                guard let offset = reader.readUInt16LE() else { return nil }
-                let offsetValue = Int(offset)
-                guard offsetValue > 0 else { return nil }
-                guard Self.copyBytes(
-                    length: length,
-                    offset: offsetValue,
-                    expectedLength: expectedLength,
-                    output: &output)
-                else { return nil }
-            case 3:
-                let length = Int(tag >> 2) + 1
-                guard let offset = reader.readUInt32LE() else { return nil }
-                let offsetValue = Int(offset)
-                guard offsetValue > 0 else { return nil }
-                guard Self.copyBytes(
-                    length: length,
-                    offset: offsetValue,
-                    expectedLength: expectedLength,
-                    output: &output)
-                else { return nil }
+                guard let low = input.popFirst() else { return nil }
+                length = Int((tag >> 2) & 0x07) + 4
+                offset = (Int(tag >> 5) << 8) | Int(low)
             default:
-                return nil
+                guard let distance = self.readLittleEndian(&input, count: type == 2 ? 2 : 4) else { return nil }
+                length = Int(tag >> 2) + 1
+                offset = distance
+            }
+
+            guard offset > 0, offset <= output.count, length <= remaining else { return nil }
+            // Overlapping copies may refer to bytes appended by this same tag.
+            for _ in 0..<length {
+                output.append(output[output.count - offset])
             }
         }
 
@@ -64,88 +47,23 @@ enum SnappyDecoder {
         return Data(output)
     }
 
-    private static func readLiteralLength(tag: UInt8, reader: inout ByteReader) -> Int {
-        let length = Int(tag >> 2)
-        if length < 60 {
-            return length + 1
+    private static func readLittleEndian(_ input: inout ArraySlice<UInt8>, count: Int) -> Int? {
+        var result = 0
+        for index in 0..<count {
+            guard let byte = input.popFirst() else { return nil }
+            result |= Int(byte) << (8 * index)
         }
-
-        let extraBytes = length - 59
-        var computed = 0
-        for byteIndex in 0..<extraBytes {
-            guard let byte = reader.readUInt8() else { return 0 }
-            computed |= Int(byte) << (8 * byteIndex)
-        }
-        return computed + 1
+        return result
     }
 
-    private static func copyBytes(
-        length: Int,
-        offset: Int,
-        expectedLength: Int,
-        output: inout [UInt8]) -> Bool
-    {
-        guard offset <= output.count, length <= expectedLength - output.count else { return false }
-        let start = output.count - offset
-        for index in 0..<length {
-            output.append(output[start + (index % offset)])
+    private static func readLength(_ input: inout ArraySlice<UInt8>) -> Int? {
+        var result = 0
+        for shift in stride(from: 0, through: 28, by: 7) {
+            guard let byte = input.popFirst(), shift < 28 || byte <= 0x0F else { return nil }
+            result |= Int(byte & 0x7F) << shift
+            if byte & 0x80 == 0 { return result }
         }
-        return true
-    }
-
-    private struct ByteReader {
-        private let bytes: [UInt8]
-        private(set) var index: Int = 0
-
-        init(_ data: Data) {
-            self.bytes = Array(data)
-        }
-
-        var hasBytes: Bool {
-            self.index < self.bytes.count
-        }
-
-        mutating func readUInt8() -> UInt8? {
-            guard self.index < self.bytes.count else { return nil }
-            let value = self.bytes[self.index]
-            self.index += 1
-            return value
-        }
-
-        mutating func readBytes(count: Int) -> [UInt8]? {
-            guard count >= 0, self.index + count <= self.bytes.count else { return nil }
-            let slice = self.bytes[self.index..<(self.index + count)]
-            self.index += count
-            return Array(slice)
-        }
-
-        mutating func readUInt16LE() -> UInt16? {
-            guard let b0 = readUInt8(), let b1 = readUInt8() else { return nil }
-            return UInt16(b0) | (UInt16(b1) << 8)
-        }
-
-        mutating func readUInt32LE() -> UInt32? {
-            guard let b0 = readUInt8(),
-                  let b1 = readUInt8(),
-                  let b2 = readUInt8(),
-                  let b3 = readUInt8()
-            else { return nil }
-            return UInt32(b0) | (UInt32(b1) << 8) | (UInt32(b2) << 16) | (UInt32(b3) << 24)
-        }
-
-        mutating func readVarint32() -> UInt32? {
-            var result: UInt32 = 0
-            var shift: UInt32 = 0
-            while shift < 32 {
-                guard let byte = readUInt8() else { return nil }
-                result |= UInt32(byte & 0x7F) << shift
-                if (byte & 0x80) == 0 {
-                    return result
-                }
-                shift += 7
-            }
-            return nil
-        }
+        return nil
     }
 }
 

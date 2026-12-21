@@ -276,13 +276,7 @@ public struct BrowserCookieClient: Sendable {
         if let envHome = ProcessInfo.processInfo.environment["HOME"], !envHome.isEmpty {
             homes.append(URL(fileURLWithPath: envHome))
         }
-        var seen = Set<String>()
-        return homes.filter { home in
-            let path = home.path
-            guard !seen.contains(path) else { return false }
-            seen.insert(path)
-            return true
-        }
+        return homes.uniqueByPath()
     }
 }
 

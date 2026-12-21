@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Remove private temporary database copies even when a Chromium or Gecko import fails during copying.
+- Reject Snappy blocks whose declared length overflows 32 bits instead of accepting a truncated size.
+
 ## 0.6.1 — 2026-12-05
 
 **Highlights:** Cookie imports preserve scope and SameSite policy, with isolation fixes that exclude unsupported partitions and containers.

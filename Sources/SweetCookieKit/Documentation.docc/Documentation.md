@@ -18,22 +18,19 @@ Use it when you need to:
 ## Requirements
 
 - macOS 13+
-- Swift 6
+- Swift 6.2 or newer
 
-## Quick start
+## Cookie scope
+
+A record keeps the distinction between a host-only cookie and one scoped to a domain.
+This example uses a synthetic record and requires no browser access.
 
 ```swift
 import SweetCookieKit
 
-let client = BrowserCookieClient()
-let query = BrowserCookieQuery(
-    domains: ["chatgpt.com", "openai.com"],
-    domainMatch: .suffix,
-    includeExpired: false)
-
-let stores = client.stores(for: .chrome)
-let records = try client.records(matching: query, in: stores.first!)
-let cookies = try client.cookies(matching: query, in: stores.first!)
+let record = BrowserCookieRecord(
+    domain: "example.com", name: "theme", path: "/", value: "dark",
+    expires: nil, isSecure: true, isHTTPOnly: false, scope: .hostOnly)
 ```
 
 ## Errors

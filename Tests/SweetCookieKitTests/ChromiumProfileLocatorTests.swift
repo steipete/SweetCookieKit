@@ -6,26 +6,18 @@ import Testing
 
 @Suite
 struct ChromiumProfileLocatorTests {
-    @Test
-    func chromiumRelativePath_mapsHelium() {
-        #expect(ChromiumProfileLocator.chromiumRelativePath(for: .helium) == "net.imput.helium")
+    @Test(arguments: [
+        (Browser.helium, "net.imput.helium"),
+        (.dia, "Dia/User Data"),
+        (.egoLite, "Citro Labs/ego lite"),
+    ])
+    func chromiumProfilePaths(browser: Browser, path: String) {
+        #expect(browser.chromiumProfileRelativePath == path)
     }
 
-    @Test
-    func chromiumRelativePath_returnsNilForNonChromium() {
-        #expect(ChromiumProfileLocator.chromiumRelativePath(for: .safari) == nil)
-        #expect(ChromiumProfileLocator.chromiumRelativePath(for: .firefox) == nil)
-        #expect(ChromiumProfileLocator.chromiumRelativePath(for: .zen) == nil)
-    }
-
-    @Test
-    func chromiumRelativePath_mapsDia() {
-        #expect(ChromiumProfileLocator.chromiumRelativePath(for: .dia) == "Dia/User Data")
-    }
-
-    @Test
-    func chromiumRelativePath_mapsEgoLite() {
-        #expect(ChromiumProfileLocator.chromiumRelativePath(for: .egoLite) == "Citro Labs/ego lite")
+    @Test(arguments: [Browser.safari, .firefox, .zen])
+    func nonChromiumBrowsersHaveNoChromiumPath(browser: Browser) {
+        #expect(browser.chromiumProfileRelativePath == nil)
     }
 
     @Test

@@ -121,7 +121,7 @@ public enum ChromiumProfileLocator {
         for browsers: [Browser] = Browser.defaultImportOrder,
         homeDirectories: [URL] = BrowserCookieClient.defaultHomeDirectories()) -> [ChromiumProfileRoot]
     {
-        let homes = self.uniqueHomes(homeDirectories)
+        let homes = homeDirectories.uniqueByPath()
         let chromiumBrowsers = browsers.filter { $0.engine == .chromium }
 
         var roots: [ChromiumProfileRoot] = []
@@ -131,7 +131,7 @@ public enum ChromiumProfileLocator {
                 .appendingPathComponent("Library")
                 .appendingPathComponent("Application Support")
             for browser in chromiumBrowsers {
-                guard let relative = self.chromiumRelativePath(for: browser) else { continue }
+                guard let relative = browser.chromiumProfileRelativePath else { continue }
                 roots.append(ChromiumProfileRoot(
                     browser: browser,
                     url: appSupport.appendingPathComponent(relative)))
@@ -139,19 +139,12 @@ public enum ChromiumProfileLocator {
         }
         return roots
     }
+}
 
-    static func chromiumRelativePath(for browser: Browser) -> String? {
-        BrowserCatalog.metadata(for: browser).chromiumProfileRelativePath
-    }
-
-    private static func uniqueHomes(_ homes: [URL]) -> [URL] {
+extension Array where Element == URL {
+    func uniqueByPath() -> [URL] {
         var seen = Set<String>()
-        return homes.filter { home in
-            let path = home.path
-            guard !seen.contains(path) else { return false }
-            seen.insert(path)
-            return true
-        }
+        return self.filter { seen.insert($0.path).inserted }
     }
 }
 
@@ -339,7 +332,7 @@ public struct BrowserCookieRecord: Sendable {
             expires: expires,
             isSecure: isSecure,
             isHTTPOnly: isHTTPOnly,
-            scope: domain.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix(".") ? .domain : .hostOnly,
+            scope: BrowserCookieDomainMatcher.scope(forStoredDomain: domain),
             sameSitePolicy: sameSitePolicy)
     }
 

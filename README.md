@@ -1,4 +1,4 @@
-# SweetCookieKit 🧁 — Browser cookies, served native.
+# SweetCookieKit
 
 [![CI](https://img.shields.io/github/actions/workflow/status/steipete/SweetCookieKit/ci.yml?branch=main&style=flat-square&label=ci)](https://github.com/steipete/SweetCookieKit/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/steipete/SweetCookieKit?style=flat-square)](https://github.com/steipete/SweetCookieKit/releases/latest)
@@ -37,7 +37,7 @@ let cookies = try client.cookies(matching: query, in: store)
 print("Loaded \(cookies.count) cookies from \(store.profile.name)")
 ```
 
-`BrowserCookieClient` can return normalized `BrowserCookieRecord` values instead when the caller does not need `HTTPCookie` conversion. Each record retains its original `scope`, so callers can distinguish a domain cookie such as Chromium's `.example.com` from a host-only `example.com` cookie after the leading dot is normalized away. SweetCookieKit only reads browser data; it does not persist cookies.
+`BrowserCookieClient` can return normalized `BrowserCookieRecord` values instead when the caller does not need `HTTPCookie` conversion. Each record retains its original `scope`, so callers can distinguish a domain cookie such as Chromium's `.example.com` from a host-only `example.com` cookie after the leading dot is normalized away. SweetCookieKit leaves the source files unchanged. Chromium and Gecko imports use private temporary database copies that are removed when the import finishes or fails.
 
 ## Browsers and profiles
 

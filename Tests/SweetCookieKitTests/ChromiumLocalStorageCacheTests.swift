@@ -8,10 +8,10 @@ struct ChromiumLocalStorageCacheTests {
     func `warm derived queries preserve results diagnostics and perform no decoding`() throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
-        let helper = ChromiumLocalStorageReaderTests()
+        let helper = fixture.db
         try helper.writeLog(entries: ["synthetic-token", "secondary-token"].map {
             (helper.localStorageKey(storageKey: "https://example.com", key: $0), helper.localStorageValue($0), false)
-        }, to: fixture.directory)
+        })
         try Data().write(to: fixture.directory.appendingPathComponent("000004.log"))
         ChromiumLocalStorageReader.$levelDBCache.withValue(fixture.cache) {
             var coldLog: [String] = []
@@ -103,10 +103,10 @@ struct ChromiumLocalStorageCacheTests {
         defer { fixture.remove() }
         let composed = "https://caf\u{00E9}.example"
         let decomposed = "https://cafe\u{0301}.example"
-        let helper = ChromiumLocalStorageReaderTests()
+        let helper = fixture.db
         try helper.writeLog(entries: [(
             helper.localStorageKey(storageKey: composed, key: "token"),
-            helper.localStorageValue("synthetic-token"), false)], to: fixture.directory)
+            helper.localStorageValue("synthetic-token"), false)])
         ChromiumLocalStorageReader.$levelDBCache.withValue(fixture.cache) {
             let first = ChromiumLocalStorageReader.readEntries(for: composed, in: fixture.directory)
             let second = ChromiumLocalStorageReader.readEntries(for: decomposed, in: fixture.directory)
@@ -201,16 +201,13 @@ struct ChromiumLocalStorageCacheTests {
         let fixture = try Fixture()
         defer { fixture.remove() }
         if name == "CURRENT" {
-            let synthetic = try SyntheticLevelDB()
-            defer { synthetic.remove() }
-            try synthetic.version(log: 3).write(to: fixture.directory.appendingPathComponent("MANIFEST-000001"))
+            try fixture.db.version(log: 3).write(to: fixture.directory.appendingPathComponent("MANIFEST-000001"))
         }
         try ChromiumLocalStorageReader.$levelDBCache.withValue(fixture.cache) {
             _ = fixture.read()
             let url = fixture.directory.appendingPathComponent(name)
-            let table = ChromiumLevelDBTableTests()
             if name.hasSuffix("ldb") || name.hasSuffix("sst") {
-                try table.writeTable(entries: [], to: fixture.directory, useSnappy: false)
+                try fixture.db.writeTable(entries: [], useSnappy: false)
                 try FileManager.default.moveItem(at: fixture.directory.appendingPathComponent("000005.ldb"), to: url)
             } else if name == "CURRENT" {
                 try Data("MANIFEST-000001\n".utf8).write(to: url)
@@ -307,9 +304,8 @@ struct ChromiumLocalStorageCacheTests {
     func `tables memoize only after complete decoding`(snappy: Bool) throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
-        let table = ChromiumLevelDBTableTests()
-        let key = table.levelDBInternalKey(userKey: Data("table-key".utf8), valueType: 1, sequence: 1)
-        try table.writeTable(entries: [(key, Data("table-value".utf8))], to: fixture.directory, useSnappy: snappy)
+        let key = fixture.db.levelDBInternalKey(userKey: Data("table-key".utf8), valueType: 1, sequence: 1)
+        try fixture.db.writeTable(entries: [(key, Data("table-value".utf8))], useSnappy: snappy)
         try ChromiumLocalStorageReader.$levelDBCache.withValue(fixture.cache) {
             #expect(fixture.read().count == 3)
             #expect(fixture.read().count == 3)
@@ -356,9 +352,8 @@ struct ChromiumLocalStorageCacheTests {
         defer { fixture.remove() }
         var last = try Data(contentsOf: fixture.log)
         last[6] = 4
-        try ChromiumLocalStorageReaderTests().writeLog(
-            entries: [(Data("x".utf8), Data(repeating: 65, count: 32736), false)],
-            to: fixture.directory)
+        try fixture.db.writeLog(
+            entries: [(Data("x".utf8), Data(repeating: 65, count: 32736), false)])
         let prefix = try Data(contentsOf: fixture.log)
         #expect(prefix.count == ChromiumLocalStorageReader.blockSize - 7)
         try (prefix + Data([0, 0, 0, 0, 0, 0, 2]) + last).write(to: fixture.log)
@@ -371,8 +366,9 @@ struct ChromiumLocalStorageCacheTests {
 
     @Test
     func `expiry is absolute and LRU evicts the least recently used directory`() throws {
-        let fixtures = try (0..<9).map { _ in try Fixture() }
+        var fixtures: [Fixture] = []
         defer { fixtures.forEach { $0.remove() } }
+        for _ in 0..<9 { fixtures.append(try Fixture()) }
         let first = fixtures[0]
         ChromiumLocalStorageReader.$levelDBCache.withValue(first.cache) {
             for fixture in fixtures.prefix(8) {
@@ -436,7 +432,8 @@ struct ChromiumLocalStorageCacheTests {
 }
 
 private struct Fixture: Sendable {
-    let directory: URL
+    let db: SyntheticLevelDB
+    var directory: URL { self.db.directory }
     let io = TestIO()
     let cache: LevelDBReadCache
     var log: URL {
@@ -444,7 +441,7 @@ private struct Fixture: Sendable {
     }
 
     init() throws {
-        self.directory = try ChromiumLocalStorageReaderTests().makeLevelDBDirectory()
+        self.db = try SyntheticLevelDB()
         let io = self.io
         self.cache = LevelDBReadCache(
             clock: { io.now },
@@ -453,15 +450,19 @@ private struct Fixture: Sendable {
                 return try Data(contentsOf: url)
             },
             onDerivation: { io.didDerive($0) })
-        try self.populate()
+        do {
+            try self.populate()
+        } catch {
+            self.db.remove()
+            throw error
+        }
     }
 
     func populate() throws {
-        let helper = ChromiumLocalStorageReaderTests()
         let entries = ["https://example.com", "https://other.example"].map {
-            (helper.localStorageKey(storageKey: $0, key: "token"), helper.localStorageValue("synthetic-token"), false)
+            (self.db.localStorageKey(storageKey: $0, key: "token"), self.db.localStorageValue("synthetic-token"), false)
         }
-        try helper.writeLog(entries: entries, to: self.directory)
+        try self.db.writeLog(entries: entries)
     }
 
     func read() -> [ChromiumLevelDBTextEntry] {
@@ -475,7 +476,7 @@ private struct Fixture: Sendable {
     }
 
     func remove() {
-        try? FileManager.default.removeItem(at: self.directory)
+        self.db.remove()
     }
 }
 

@@ -15,9 +15,6 @@ let package = Package(
             dependencies: [
                 .product(name: "SweetCookieKit", package: "SweetCookieKit"),
             ],
-            swiftSettings: [
-                .enableUpcomingFeature("StrictConcurrency"),
-            ],
             linkerSettings: [
                 .linkedLibrary("sqlite3"),
             ]),

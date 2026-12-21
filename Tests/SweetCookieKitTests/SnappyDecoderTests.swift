@@ -5,144 +5,59 @@ import Testing
 #if os(macOS)
 
 struct SnappyDecoderTests {
-    @Test
-    func decompressesLiteralBlock() {
-        let payload = Array("hello".utf8)
-        var data = Data()
-        data.append(self.varint32(payload.count))
-        data.append(UInt8((payload.count - 1) << 2))
-        data.append(contentsOf: payload)
-
-        let decoded = SnappyDecoder.decompress(data)
-
-        #expect(decoded == Data(payload))
+    @Test(arguments: [
+        [0x80, 0x80, 0x80, 0x80, 0x10],
+        [0x81, 0x80, 0x80, 0x80, 0x10, 0, 65],
+    ] as [[UInt8]])
+    func rejectsOverflowingDeclaredLength(_ bytes: [UInt8]) {
+        #expect(SnappyDecoder.decompress(Data(bytes)) == nil)
     }
 
-    @Test
-    func decompressesCopyType1() {
-        var data = Data()
-        data.append(self.varint32(9))
-        data.append(UInt8((3 - 1) << 2))
-        data.append(contentsOf: Array("abc".utf8))
-        data.append(UInt8(((6 - 4) << 2) | 0x01))
-        data.append(0x03)
-
-        let decoded = SnappyDecoder.decompress(data)
-
-        #expect(decoded == Data("abcabcabc".utf8))
+    @Test(arguments: [
+        (Data([5, 16]), "hello"),
+        (Data([70, 240, 69]), String(repeating: "a", count: 70)),
+        (Data([0x81, 0x02, 244, 0, 1]), String(repeating: "b", count: 257)),
+    ])
+    func decompressesLiteralBlock(header: Data, payload: String) {
+        let bytes = Data(payload.utf8)
+        #expect(SnappyDecoder.decompress(header + bytes) == bytes)
     }
 
-    @Test
-    func decompressesCopyType2() {
-        var data = Data()
-        data.append(self.varint32(8))
-        data.append(UInt8((4 - 1) << 2))
-        data.append(contentsOf: Array("abcd".utf8))
-        data.append(UInt8(((4 - 1) << 2) | 0x02))
-        data.append(contentsOf: [0x04, 0x00])
+    private static let copies: [(Data, String)] = [
+        (Data([9, 8]) + Data("abc".utf8) + Data([9, 3]), "abcabcabc"),
+        (Data([8, 12]) + Data("abcd".utf8) + Data([14, 4, 0]), "abcdabcd"),
+        (Data([10, 16]) + Data("hello".utf8) + Data([19, 5, 0, 0, 0]), "hellohello"),
+    ]
 
-        let decoded = SnappyDecoder.decompress(data)
-
-        #expect(decoded == Data("abcdabcd".utf8))
+    @Test(arguments: Self.copies)
+    func decompressesCopyTags(block: Data, expected: String) {
+        #expect(SnappyDecoder.decompress(block) == Data(expected.utf8))
     }
 
-    @Test
-    func decompressesCopyType3() {
-        var data = Data()
-        data.append(self.varint32(10))
-        data.append(UInt8((5 - 1) << 2))
-        data.append(contentsOf: Array("hello".utf8))
-        data.append(UInt8(((5 - 1) << 2) | 0x03))
-        data.append(contentsOf: [0x05, 0x00, 0x00, 0x00])
+    private static let malformed: [Data] = [
+        Data([5, 16]) + Data("hell".utf8),
+        Data([6, 16]) + Data("hello".utf8),
+        Data([0xFF, 0xFF, 0xFF, 0xFF, 0x0F]),
+        Data([1, 240, 69]) + Data(repeating: 65, count: 70),
+        Data([1, 244, 0]),
+        Data([1, 0, 65, 1, 1]),
+    ]
 
-        let decoded = SnappyDecoder.decompress(data)
-
-        #expect(decoded == Data("hellohello".utf8))
-    }
-
-    @Test
-    func decompressesLongLiteral() {
-        let payload = Array(repeating: UInt8(ascii: "a"), count: 70)
-        var data = Data()
-        data.append(self.varint32(payload.count))
-        data.append(contentsOf: self.snappyLiteralTagBytes(length: payload.count))
-        data.append(contentsOf: payload)
-
-        let decoded = SnappyDecoder.decompress(data)
-
-        #expect(decoded == Data(payload))
-    }
-
-    @Test
-    func returnsNilForTruncatedLiteral() {
-        let payload = Array("hello".utf8)
-        var data = Data()
-        data.append(self.varint32(payload.count))
-        data.append(UInt8((payload.count - 1) << 2))
-        data.append(contentsOf: payload.dropLast())
-
-        let decoded = SnappyDecoder.decompress(data)
-
-        #expect(decoded == nil)
-    }
-
-    @Test
-    func `returns nil when decoded length does not match header`() {
-        let payload = Array("hello".utf8)
-        var data = Data()
-        data.append(self.varint32(payload.count + 1))
-        data.append(UInt8((payload.count - 1) << 2))
-        data.append(contentsOf: payload)
-
+    @Test(arguments: Self.malformed)
+    func rejectsTruncatedOrMismatchedBlocks(_ data: Data) {
         #expect(SnappyDecoder.decompress(data) == nil)
     }
 
-    @Test
-    func `rejects huge declared length without allocating it`() {
-        let data = Data([0xFF, 0xFF, 0xFF, 0xFF, 0x0F])
-
-        #expect(SnappyDecoder.decompress(data) == nil)
-    }
-
-    @Test
-    func `rejects literal larger than decoded length budget`() {
-        let payload = Array(repeating: UInt8(ascii: "a"), count: 70)
-        var data = Data([0x01])
-        data.append(contentsOf: self.snappyLiteralTagBytes(length: payload.count))
-        data.append(contentsOf: payload)
-
-        #expect(SnappyDecoder.decompress(data) == nil)
-    }
-}
-
-extension SnappyDecoderTests {
-    private func varint32(_ value: Int) -> Data {
-        var result = Data()
-        var remaining = UInt32(value)
-        while true {
-            if remaining & ~0x7F == 0 {
-                result.append(UInt8(remaining))
-                break
-            }
-            result.append(UInt8((remaining & 0x7F) | 0x80))
-            remaining >>= 7
+    @Test(arguments: [Data([1, 1]), Data([14, 1, 0]), Data([15, 1, 0, 0, 0])])
+    func checksEveryCopyOffset(_ tag: Data) {
+        let prefix = Data([5, 0, 65])
+        #expect(SnappyDecoder.decompress(prefix + tag) == Data(repeating: 65, count: 5))
+        #expect(SnappyDecoder.decompress(prefix + tag.dropLast()) == nil)
+        for distance: UInt8 in [0, 2] {
+            var invalid = tag
+            invalid[1] = distance
+            #expect(SnappyDecoder.decompress(prefix + invalid) == nil)
         }
-        return result
-    }
-
-    private func snappyLiteralTagBytes(length: Int) -> [UInt8] {
-        guard length > 0 else { return [0] }
-        if length < 60 {
-            return [UInt8((length - 1) << 2)]
-        }
-        var remaining = length - 1
-        var bytes: [UInt8] = []
-        while remaining > 0 {
-            bytes.append(UInt8(remaining & 0xFF))
-            remaining >>= 8
-        }
-        let tag = UInt8((59 + bytes.count) << 2)
-        return [tag] + bytes
     }
 }
 
