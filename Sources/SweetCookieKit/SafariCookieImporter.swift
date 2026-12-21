@@ -274,7 +274,7 @@ enum SafariCookieImporter {
     }
 
     private static func candidateCookieFiles(homeDirectories: [URL]) -> [URL] {
-        let homes = self.candidateHomes(from: homeDirectories)
+        let homes = homeDirectories.uniqueByPath()
         var urls: [URL] = []
         urls.reserveCapacity(homes.count * 4)
         for home in homes {
@@ -284,13 +284,7 @@ enum SafariCookieImporter {
                     "Library/Containers/com.apple.Safari/Data/Library/Cookies/Cookies.binarycookies"))
             urls.append(contentsOf: self.websiteDataStoreCookieFiles(in: home))
         }
-        var seen = Set<String>()
-        return urls.filter { url in
-            let path = url.path
-            guard !seen.contains(path) else { return false }
-            seen.insert(path)
-            return true
-        }
+        return urls.uniqueByPath()
     }
 
     private static func websiteDataStoreCookieFiles(in home: URL) -> [URL] {
@@ -322,16 +316,6 @@ enum SafariCookieImporter {
             files.append(url)
         }
         return files
-    }
-
-    private static func candidateHomes(from homeDirectories: [URL]) -> [URL] {
-        var seen = Set<String>()
-        return homeDirectories.filter { home in
-            let path = home.path
-            guard !seen.contains(path) else { return false }
-            seen.insert(path)
-            return true
-        }
     }
 
     private static func defaultStore() -> BrowserCookieStore {

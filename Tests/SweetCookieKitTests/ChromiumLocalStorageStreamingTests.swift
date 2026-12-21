@@ -8,20 +8,18 @@ struct ChromiumLocalStorageStreamingTests {
     func `streaming agrees with whole store merging`(snappy: Bool, manifest: Bool) throws {
         let fixture = try SyntheticLevelDB()
         defer { fixture.remove() }
-        let helper = ChromiumLocalStorageReaderTests()
-        let tableHelper = ChromiumLevelDBTableTests()
         let origins = ["https://example.com", "http://example.com", "https://other.example", "example.com"]
         let keys = origins.flatMap { origin in
-            (0..<12).map { helper.localStorageKey(storageKey: origin, key: "key\($0)") }
+            (0..<12).map { fixture.localStorageKey(storageKey: origin, key: "key\($0)") }
         }
         let records = (0..<250).map { index in
             let key = keys[(index * 17) % keys.count]
             return (
-                tableHelper.levelDBInternalKey(
+                fixture.levelDBInternalKey(
                     userKey: key, valueType: index % 7 == 0 ? 0 : 1, sequence: UInt64(index + 1)),
-                helper.localStorageValue("table-\(index)"))
+                fixture.localStorageValue("table-\(index)"))
         }
-        try tableHelper.writeTable(entries: records, to: fixture.directory, useSnappy: snappy)
+        try fixture.writeTable(entries: records, useSnappy: snappy)
         // Interleaved sequence numbers, equal-sequence ties, tombstones, and a fragmented batch.
         var batch = fixture.littleEndian(UInt64(200)) + fixture.littleEndian(UInt32(160))
         for index in 0..<160 {
@@ -29,7 +27,7 @@ struct ChromiumLocalStorageStreamingTests {
             batch.append(deleted ? 0 : 1)
             batch += fixture.slice(keys[(index * 19) % keys.count])
             if !deleted {
-                batch += fixture.slice(helper.localStorageValue(String(repeating: "v", count: 600)))
+                batch += fixture.slice(fixture.localStorageValue(String(repeating: "v", count: 600)))
             }
         }
         try fixture.write("000006.log", data: self.fragment(batch, fixture: fixture))
@@ -51,13 +49,12 @@ struct ChromiumLocalStorageStreamingTests {
     func `origin reads decode only matches and do not memoize`() throws {
         let fixture = try SyntheticLevelDB()
         defer { fixture.remove() }
-        let helper = ChromiumLocalStorageReaderTests()
         let entries = (0..<300).map { index in
-            (helper.localStorageKey(
+            (fixture.localStorageKey(
                 storageKey: index < 2 ? "https://example.com" : "https://other.example",
-                key: "key\(index)"), helper.localStorageValue("synthetic-value"), false)
+                key: "key\(index)"), fixture.localStorageValue("synthetic-value"), false)
         }
-        try helper.writeLog(entries: entries, to: fixture.directory)
+        try fixture.writeLog(entries: entries)
         let counter = DecodeCounter()
         let cache = LevelDBReadCache(readData: { _ in
             Issue.record("Origin query must not load or cache a whole data file")
@@ -77,30 +74,29 @@ struct ChromiumLocalStorageStreamingTests {
     func `streams multiple table blocks with shared key prefixes`() throws {
         let fixture = try SyntheticLevelDB()
         defer { fixture.remove() }
-        let helper = ChromiumLocalStorageReaderTests()
         let rawKeys = ["https://example.com", "https://other.example"].map {
-            helper.localStorageKey(storageKey: $0, key: "session")
+            fixture.localStorageKey(storageKey: $0, key: "session")
         }
         var table = Data()
         var handles: [(Data, Data)] = []
         for (index, key) in rawKeys.enumerated() {
             let first = key + fixture.littleEndian(UInt64(20 << 8 | 1))
             let second = key + fixture.littleEndian(UInt64(10 << 8 | 1))
-            let value = helper.localStorageValue("current")
+            let value = fixture.localStorageValue("current")
             var block = Data([0]) + fixture.varint(UInt64(first.count)) + fixture.varint(UInt64(value.count))
             block += first + value
             // Reconstruct the user key from a shared prefix, including a prior unrelated record.
             block += fixture.varint(UInt64(key.count)) + Data([8, 4])
-            block += second.suffix(8) + helper.localStorageValue("old")
+            block += second.suffix(8) + fixture.localStorageValue("old")
             block += fixture.littleEndian(UInt32(0)) + fixture.littleEndian(UInt32(1))
             let handle = fixture.varint(UInt64(table.count)) + fixture.varint(UInt64(block.count))
             handles.append((Data([UInt8(index)]), handle))
             table += block + Data([0]) + fixture.checksum(block + Data([0]))
         }
-        let meta = self.block([], fixture: fixture)
+        let meta = fixture.block([])
         let metaHandle = fixture.varint(UInt64(table.count)) + fixture.varint(UInt64(meta.count))
         table += meta + Data([0]) + fixture.checksum(meta + Data([0]))
-        let index = self.block(handles, fixture: fixture)
+        let index = fixture.block(handles)
         var footer = metaHandle + fixture.varint(UInt64(table.count)) + fixture.varint(UInt64(index.count))
         table += index + Data([0]) + fixture.checksum(index + Data([0]))
         footer += Data(repeating: 0, count: 40 - footer.count) + fixture.littleEndian(UInt64(0xDB47_7524_8B80_FB57))
@@ -110,15 +106,7 @@ struct ChromiumLocalStorageStreamingTests {
         #expect(ChromiumLocalStorageReader.readEntries(for: "https://example.com", in: fixture.directory)
             .map(\.value) == ["current"])
         #expect(ChromiumLocalStorageReader.readCurrentValue(forRawKey: rawKeys[0], in: fixture.directory)
-            == helper.localStorageValue("current"))
-    }
-
-    private func block(_ entries: [(Data, Data)], fixture: SyntheticLevelDB) -> Data {
-        var data = Data()
-        for (key, value) in entries {
-            data += Data([0]) + fixture.varint(UInt64(key.count)) + fixture.varint(UInt64(value.count)) + key + value
-        }
-        return data + fixture.littleEndian(UInt32(0)) + fixture.littleEndian(UInt32(1))
+            == fixture.localStorageValue("current"))
     }
 
     @Test

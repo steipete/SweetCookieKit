@@ -122,28 +122,24 @@ enum GeckoCookieImporter {
             throw ImportError.cookieDBNotReadable(path: sourceDB.path, browser: browser)
         }
 
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("sweet-cookie-kit-gecko-cookies-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        return try withPrivateTemporaryDirectory(prefix: "sweet-cookie-kit-gecko-cookies") { tempDir in
+            let copiedDB = tempDir.appendingPathComponent("cookies.sqlite")
+            try FileManager.default.copyItem(at: sourceDB, to: copiedDB)
 
-        let copiedDB = tempDir.appendingPathComponent("cookies.sqlite")
-        try FileManager.default.copyItem(at: sourceDB, to: copiedDB)
-
-        for suffix in ["-wal", "-shm"] {
-            let src = URL(fileURLWithPath: sourceDB.path + suffix)
-            if FileManager.default.fileExists(atPath: src.path) {
-                let dst = URL(fileURLWithPath: copiedDB.path + suffix)
-                try? FileManager.default.copyItem(at: src, to: dst)
+            for suffix in ["-wal", "-shm"] {
+                let src = URL(fileURLWithPath: sourceDB.path + suffix)
+                if FileManager.default.fileExists(atPath: src.path) {
+                    let dst = URL(fileURLWithPath: copiedDB.path + suffix)
+                    try? FileManager.default.copyItem(at: src, to: dst)
+                }
             }
+
+            return try Self.readCookies(
+                fromDB: copiedDB.path,
+                matchingDomains: matchingDomains,
+                domainMatch: domainMatch,
+                browser: browser)
         }
-
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        return try Self.readCookies(
-            fromDB: copiedDB.path,
-            matchingDomains: matchingDomains,
-            domainMatch: domainMatch,
-            browser: browser)
     }
 
     // MARK: - SQLite read

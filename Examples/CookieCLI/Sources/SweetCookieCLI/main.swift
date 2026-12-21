@@ -1,8 +1,6 @@
 import Foundation
 import SweetCookieKit
 
-// Example CLI that lists cookie stores and exports cookie records via SweetCookieKit.
-
 @main
 enum SweetCookieCLI {
     static func main() {
@@ -34,7 +32,6 @@ enum SweetCookieCLI {
             return
         }
 
-        // Build query used for all selected stores.
         let query = BrowserCookieQuery(
             domains: options.domains,
             domainMatch: options.domainMatch,
@@ -43,7 +40,6 @@ enum SweetCookieCLI {
         let stores = self.selectedStores(client: client, browsers: browsers, options: options)
         let storeRecords = self.loadRecords(client: client, stores: stores, query: query)
 
-        // Render selected output format.
         switch options.format {
         case .json:
             try self.writeJSON(stores: storeRecords)
@@ -72,11 +68,11 @@ enum SweetCookieCLI {
         }
         for store in stores {
             print(
-                "\(store.browser.rawValue)\t\(store.profile.name)\t\(store.profile.id)\t\(store.kind.rawValue)\t\(store.label)")
+                "\(store.browser.rawValue)\t\(store.profile.name)\t\(store.profile.id)\t" +
+                    "\(store.kind.rawValue)\t\(store.label)")
         }
     }
 
-    // Resolve stores based on browser/profile/kind filters.
     private static func selectedStores(
         client: BrowserCookieClient,
         browsers: [Browser],
@@ -122,7 +118,6 @@ enum SweetCookieCLI {
         return results
     }
 
-    // Structured JSON payload for automation.
     private static func writeJSON(stores: [BrowserCookieStoreRecords]) throws {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -165,7 +160,8 @@ enum SweetCookieCLI {
             for record in store.records {
                 let expires = record.expires.map { formatter.string(from: $0) } ?? ""
                 print(
-                    "\(record.domain)\t\(record.name)\t\(record.value)\t\(record.path)\t\(expires)\t\(record.isSecure)\t\(record.isHTTPOnly)")
+                    "\(record.domain)\t\(record.name)\t\(record.value)\t\(record.path)\t" +
+                        "\(expires)\t\(record.isSecure)\t\(record.isHTTPOnly)")
             }
         }
     }
@@ -193,13 +189,11 @@ enum SweetCookieCLI {
         var seen = Set<Browser>()
         var resolved: [Browser] = []
         for token in options.browserTokens {
-            if let browser = resolveBrowser(token) {
-                if !seen.contains(browser) {
-                    resolved.append(browser)
-                    seen.insert(browser)
-                }
-            } else {
+            guard let browser = resolveBrowser(token) else {
                 throw CLIError.invalidValue("browser", token)
+            }
+            if seen.insert(browser).inserted {
+                resolved.append(browser)
             }
         }
         return resolved
@@ -247,7 +241,6 @@ enum SweetCookieCLI {
     }
 }
 
-// Parsed CLI arguments with defaults.
 private struct Options {
     var domains: [String] = []
     var domainMatch: BrowserCookieDomainMatch = .contains
@@ -320,7 +313,6 @@ private struct Options {
     }
 }
 
-// Output shapes supported by the CLI.
 private enum OutputFormat: String {
     case json
     case lines
@@ -344,13 +336,11 @@ private enum CLIError: LocalizedError {
     }
 }
 
-// JSON output payload.
 private struct OutputPayload: Codable {
     let generatedAt: String
     let stores: [OutputStore]
 }
 
-// Per-store JSON output.
 private struct OutputStore: Codable {
     let browser: String
     let browserDisplayName: String
@@ -361,7 +351,6 @@ private struct OutputStore: Codable {
     let records: [OutputRecord]
 }
 
-// Per-cookie JSON output.
 private struct OutputRecord: Codable {
     let domain: String
     let name: String

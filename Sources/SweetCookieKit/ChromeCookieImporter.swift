@@ -92,28 +92,24 @@ enum ChromeCookieImporter {
         matchingDomains: [String],
         domainMatch: BrowserCookieDomainMatch) throws -> [CookieRecord]
     {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("sweet-cookie-kit-chrome-cookies-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        return try withPrivateTemporaryDirectory(prefix: "sweet-cookie-kit-chrome-cookies") { tempDir in
+            let copiedDB = tempDir.appendingPathComponent("Cookies")
+            try FileManager.default.copyItem(at: sourceDB, to: copiedDB)
 
-        let copiedDB = tempDir.appendingPathComponent("Cookies")
-        try FileManager.default.copyItem(at: sourceDB, to: copiedDB)
-
-        for suffix in ["-wal", "-shm"] {
-            let src = URL(fileURLWithPath: sourceDB.path + suffix)
-            if FileManager.default.fileExists(atPath: src.path) {
-                let dst = URL(fileURLWithPath: copiedDB.path + suffix)
-                try? FileManager.default.copyItem(at: src, to: dst)
+            for suffix in ["-wal", "-shm"] {
+                let src = URL(fileURLWithPath: sourceDB.path + suffix)
+                if FileManager.default.fileExists(atPath: src.path) {
+                    let dst = URL(fileURLWithPath: copiedDB.path + suffix)
+                    try? FileManager.default.copyItem(at: src, to: dst)
+                }
             }
+
+            return try Self.readCookies(
+                fromDB: copiedDB.path,
+                keyProvider: keyProvider,
+                matchingDomains: matchingDomains,
+                domainMatch: domainMatch)
         }
-
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        return try Self.readCookies(
-            fromDB: copiedDB.path,
-            keyProvider: keyProvider,
-            matchingDomains: matchingDomains,
-            domainMatch: domainMatch)
     }
 
     // MARK: - SQLite read

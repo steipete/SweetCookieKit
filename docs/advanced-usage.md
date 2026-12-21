@@ -51,7 +51,7 @@ for browser in Browser.defaultImportOrder {
 
 The result stays grouped by profile and store. Use `client.stores(in:)` when an interface needs to list all available sources before reading them.
 
-Chromium and Gecko cookie imports read temporary copies of the database and any WAL sidecars. Both active profiles with uncheckpointed cookies and idle WAL-mode profiles without sidecars are supported; the browser's original files remain unchanged.
+Chromium and Gecko imports copy the database and available WAL sidecars into a private temporary directory. The original files remain unchanged. SweetCookieKit removes the directory on success and on failure, including a failed copy. A cleanup error fails the import. Both active profiles with uncheckpointed changes and idle WAL-mode profiles without sidecars are supported.
 
 Firefox and other Gecko imports also read session cookies from the selected profile's `sessionstore-backups/recovery.jsonlz4`. When that file is missing, imports use the profile's `sessionstore.jsonlz4` from a clean shutdown, then `sessionstore-backups/recovery.baklz4` if neither current snapshot exists. A corrupt or unreadable selected snapshot does not fall back to an older one. Missing, malformed, or oversized snapshots do not prevent database imports; compressed files and decoded JSON are each limited to 64 MiB. Snapshots reflect the browser's last saved session, so very recent login or logout changes may not yet be present.
 
@@ -130,7 +130,7 @@ Whole-store text and token scans share an in-memory memo of raw LevelDB entries,
 
 Each directory memo also retains the text-entry array and token candidates keyed by `minimumLength`. Repeated whole-store queries return the original arrays in the same order without decoding text or rescanning tokens. Token results retain at most sixteen parameter variants using LRU eviction. These derived results expire and invalidate together with their raw entries; deriving a new variant does not extend the original ten-minute lifetime.
 
-Only complete reads with successful decoding and matching before/after file snapshots are memoized. Unreadable, missing, malformed, or concurrently changing files retain the usual best-effort results and diagnostics, without caching those results. Hits preserve traversal order and replay the same diagnostics. Directory metadata is still inspected on hits, but file contents are not read again.
+Snappy blocks with a declared length larger than 32 bits are rejected. Only complete reads with successful decoding and matching before/after file snapshots are memoized. Unreadable, missing, malformed, or concurrently changing files retain the usual best-effort results and diagnostics, without caching those results. Hits preserve traversal order and replay the same diagnostics. Directory metadata is still inspected on hits, but file contents are not read again.
 
 Cached values can contain session tokens and are never persisted or logged by the memo. Hosts using whole-store scans can explicitly drop the shared memo on sign-out or whenever they want the next scan to read files again:
 
