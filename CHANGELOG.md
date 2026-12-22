@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.6.3 — 2026-12-22
+
+**Highlights:** Blank domain patterns and incomplete CLI filters now fail before any store is read, preventing accidental exports of unrelated cookies.
+
 - Reject blank domain patterns and incomplete CLI filters before reading stores, preserving the documented unfiltered empty array.
 - Build the example CLI from checkouts with any directory name and test its argument handling in CI.
 
