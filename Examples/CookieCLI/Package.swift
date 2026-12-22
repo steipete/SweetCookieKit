@@ -7,7 +7,7 @@ let package = Package(
         .macOS(.v13),
     ],
     dependencies: [
-        .package(path: "../.."),
+        .package(name: "SweetCookieKit", path: "../.."),
     ],
     targets: [
         .executableTarget(
@@ -18,4 +18,5 @@ let package = Package(
             linkerSettings: [
                 .linkedLibrary("sqlite3"),
             ]),
+        .testTarget(name: "SweetCookieCLITests", dependencies: ["SweetCookieCLI"]),
     ])

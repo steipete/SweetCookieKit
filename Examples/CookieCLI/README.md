@@ -18,6 +18,10 @@ swift run SweetCookieCLI --domains example.com --browser chrome --profile Defaul
 swift run SweetCookieCLI --domain example.com --format cookie-header
 ```
 
+## Filters
+
+Omit a filter to leave that selection unrestricted. A supplied option needs a nonblank value. Comma-separated browser and domain lists must have a value in every position. A domain must contain more than a leading dot. These checks run before store discovery.
+
 ## Notes
 
 - Safari cookie access may require Full Disk Access.

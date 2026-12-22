@@ -24,5 +24,7 @@ jobs:
         run: swift build -v
       - name: Test
         run: swift test -v
+      - name: Test example CLI arguments
+        run: swift test --package-path Examples/CookieCLI
       - name: DocC
         run: swift package --allow-writing-to-directory /tmp/SweetCookieKit-docc generate-documentation --target SweetCookieKit --disable-indexing --transform-for-static-hosting --output-path /tmp/SweetCookieKit-docc
