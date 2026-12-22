@@ -49,6 +49,12 @@ public struct BrowserCookieClient: Sendable {
         browsers.flatMap { self.stores(for: $0) }
     }
 
+    private static func validateDomains(_ query: BrowserCookieQuery, browser: Browser) throws {
+        if query.domains.contains(where: { BrowserCookieDomainMatcher.normalizeDomain($0).isEmpty }) {
+            throw BrowserCookieError.loadFailed(browser: browser, details: "Domain filters must not be blank.")
+        }
+    }
+
     /// Loads cookie records from multiple browsers.
     /// - Parameters:
     ///   - query: Filter for domains/expiry.
@@ -74,6 +80,7 @@ public struct BrowserCookieClient: Sendable {
         in browser: Browser,
         logger: ((String) -> Void)? = nil) throws -> [BrowserCookieStoreRecords]
     {
+        try Self.validateDomains(query, browser: browser)
         let stores = self.stores(for: browser)
         if stores.isEmpty {
             throw BrowserCookieError.notFound(
@@ -97,6 +104,7 @@ public struct BrowserCookieClient: Sendable {
         in store: BrowserCookieStore,
         logger: ((String) -> Void)? = nil) throws -> [BrowserCookieRecord]
     {
+        try Self.validateDomains(query, browser: store.browser)
         let records: [BrowserCookieRecord]
         switch store.browser.engine {
         case .webkit:

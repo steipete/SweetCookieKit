@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Reject blank domain patterns and incomplete CLI filters before reading stores, preserving the documented unfiltered empty array.
+- Build the example CLI from checkouts with any directory name and test its argument handling in CI.
+
 ## 0.6.2 — 2026-12-21
 
 **Highlights:** Failed imports now clean up private database copies, and the Snappy decoder rejects lengths that overflow 32 bits.

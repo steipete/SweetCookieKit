@@ -241,7 +241,7 @@ enum SweetCookieCLI {
     }
 }
 
-private struct Options {
+struct Options {
     var domains: [String] = []
     var domainMatch: BrowserCookieDomainMatch = .contains
     var includeExpired = false
@@ -262,9 +262,10 @@ private struct Options {
             switch arg {
             case "-h", "--help":
                 options.showHelp = true
+                return options
             case "--domains":
                 let value = try consumeValue(from: arguments, index: &index, flag: arg)
-                options.domains.append(contentsOf: splitList(value))
+                options.domains.append(contentsOf: try splitList(value, flag: arg))
             case "--domain":
                 let value = try consumeValue(from: arguments, index: &index, flag: arg)
                 options.domains.append(value)
@@ -273,7 +274,7 @@ private struct Options {
                 options.domainMatch = try parseDomainMatch(value)
             case "--browser":
                 let value = try consumeValue(from: arguments, index: &index, flag: arg)
-                let tokens = splitList(value)
+                let tokens = try splitList(value, flag: arg)
                 if tokens.contains(where: { normalize($0) == "all" }) {
                     options.allBrowsers = true
                 }
@@ -309,11 +310,15 @@ private struct Options {
             }
             index += 1
         }
+        for domain in options.domains {
+            let trimmed = domain.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, trimmed != "." else { throw CLIError.missingValue("domain") }
+        }
         return options
     }
 }
 
-private enum OutputFormat: String {
+enum OutputFormat: String {
     case json
     case lines
     case cookieHeader = "cookie-header"
@@ -361,11 +366,10 @@ private struct OutputRecord: Codable {
     let isHTTPOnly: Bool
 }
 
-private func splitList(_ value: String) -> [String] {
-    value
-        .split(separator: ",")
-        .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
-        .filter { !$0.isEmpty }
+private func splitList(_ value: String, flag: String) throws -> [String] {
+    let entries = value.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+    guard !entries.contains("") else { throw CLIError.missingValue(flag) }
+    return entries
 }
 
 private func parseDomainMatch(_ value: String) throws -> BrowserCookieDomainMatch {
@@ -386,8 +390,18 @@ private func consumeValue(from arguments: [String], index: inout Int, flag: Stri
     guard nextIndex < arguments.count else {
         throw CLIError.missingValue(flag)
     }
+    let value = arguments[nextIndex]
+    let flags = [
+        "--domain", "--domains", "--domain-match", "--browser", "--all-browsers", "--profile", "--kind",
+        "--include-expired", "--format", "--list-stores", "--list-browsers", "-h", "--help", "--",
+    ]
+    guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+          !flags.contains(value)
+    else {
+        throw CLIError.missingValue(flag)
+    }
     index = nextIndex
-    return arguments[nextIndex]
+    return value
 }
 
 private func normalize(_ value: String) -> String {

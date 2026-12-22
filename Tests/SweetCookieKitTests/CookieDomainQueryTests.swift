@@ -6,6 +6,25 @@ import Testing
 #if os(macOS)
 
 struct CookieDomainQueryTests {
+    @Test(arguments: ["", " \t\n", " . "])
+    func `reject blank filters before looking for a store`(pattern: String) throws {
+        let client = BrowserCookieClient(configuration: .init(homeDirectories: []))
+        let store = BrowserCookieStore(
+            browser: .chrome,
+            profile: BrowserProfile(id: "synthetic", name: "Synthetic"),
+            kind: .primary,
+            label: "Synthetic",
+            databaseURL: nil)
+        let query = BrowserCookieQuery(domains: ["example.com", pattern], domainMatch: .suffix)
+        let message = "Domain filters must not be blank."
+        #expect {
+            try client.cookies(matching: query, in: store)
+        } throws: { $0.localizedDescription == message }
+        #expect {
+            try client.records(matching: query, in: Browser.chrome)
+        } throws: { $0.localizedDescription == message }
+    }
+
     @Test(arguments: [Browser.chrome, .firefox])
     func `SQL cookie queries normalize patterns and match metacharacters literally`(browser: Browser) throws {
         let directory = FileManager.default.temporaryDirectory
