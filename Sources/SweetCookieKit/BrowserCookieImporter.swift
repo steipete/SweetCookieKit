@@ -310,7 +310,7 @@ enum BrowserCookieDomainMatcher {
             case .contains:
                 return haystack.contains(needle)
             case .suffix:
-                return haystack.hasSuffix(needle)
+                return haystack == needle || haystack.hasSuffix("." + needle)
             case .exact:
                 return haystack == needle
             }
@@ -344,8 +344,10 @@ enum BrowserCookieDomainMatcher {
                 let value = self.escapeForSQLLike(self.normalizeDomain(raw))
                 return "\(column) LIKE '%\(value)%' ESCAPE '\\'"
             case .suffix:
-                let value = self.escapeForSQLLike(self.normalizeDomain(raw))
-                return "\(column) LIKE '%\(value)' ESCAPE '\\'"
+                let domain = self.normalizeDomain(raw)
+                let exact = self.escapeForSQL(domain)
+                let suffix = self.escapeForSQLLike(domain)
+                return "(\(column) = '\(exact)' COLLATE NOCASE OR \(column) LIKE '%.\(suffix)' ESCAPE '\\')"
             case .exact:
                 let normalized = self.escapeForSQL(self.normalizeDomain(raw))
                 return "(\(column) = '\(normalized)' COLLATE NOCASE " +

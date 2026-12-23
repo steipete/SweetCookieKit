@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Match whole domain labels with `.suffix` in all browser stores. Use `.contains` for partial names.
+
 ## 0.6.3 — 2026-12-22
 
 **Highlights:** Blank domain patterns and incomplete CLI filters now fail before any store is read, preventing accidental exports of unrelated cookies.

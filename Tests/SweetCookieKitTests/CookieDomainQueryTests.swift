@@ -49,6 +49,9 @@ struct CookieDomainQueryTests {
             (["missing.test", "a_b.test"], ["a_b.test"]),
         ]
         try BrowserCookieKeychainAccessGate.withUserInteractionDisallowed {
+            let suffixQuery = BrowserCookieQuery(domains: [" .SITE.test "], domainMatch: .suffix)
+            let matches = try client.records(matching: suffixQuery, in: store)
+            #expect(Set(matches.map(\.name)) == ["site.test", ".site.test", "one.site.test"])
             for match in [BrowserCookieDomainMatch.contains, .suffix] {
                 for test in cases {
                     let query = BrowserCookieQuery(domains: test.patterns, domainMatch: match)
@@ -76,7 +79,8 @@ struct CookieDomainQueryTests {
         """
         try #require(sqlite3_exec(database, schema, nil, nil, nil) == SQLITE_OK)
         let hosts = ["example.com", ".example.com", "sub.example.com", "a_b.test", "a%b.test",
-                     "a\\b.test", "a'b.test", "axb.test", "ab.test", "unrelated.test"]
+                     "a\\b.test", "a'b.test", "axb.test", "ab.test", "unrelated.test",
+                     "site.test", ".site.test", "one.site.test", "mysite.test"]
         for host in hosts {
             let literal = host.replacingOccurrences(of: "'", with: "''")
             let insert = """

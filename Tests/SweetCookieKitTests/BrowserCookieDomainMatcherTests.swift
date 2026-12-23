@@ -37,6 +37,16 @@ struct BrowserCookieDomainMatcherTests {
     }
 
     @Test
+    func suffixUsesWholeLabels() {
+        let patterns = [" .Example.com "]
+        for domain in ["example.com", ".example.com", "a.b.example.com"] {
+            #expect(BrowserCookieDomainMatcher.matches(domain: domain, patterns: patterns, match: .suffix))
+        }
+        #expect(!BrowserCookieDomainMatcher.matches(domain: "myexample.com", patterns: patterns, match: .suffix))
+        #expect(BrowserCookieDomainMatcher.matches(domain: "myexample.com", patterns: patterns, match: .contains))
+    }
+
+    @Test
     func matches_exact_normalizesLeadingDot() {
         #expect(BrowserCookieDomainMatcher.matches(domain: ".example.com", patterns: ["example.com"], match: .exact))
         #expect(!BrowserCookieDomainMatcher.matches(

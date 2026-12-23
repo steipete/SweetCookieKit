@@ -177,7 +177,7 @@ extension Collection<Browser> {
 public enum BrowserCookieDomainMatch: Sendable {
     /// Match when the cookie's domain contains the pattern.
     case contains
-    /// Match when the cookie's domain ends with the pattern (suffix match).
+    /// Match the named domain and its subdomains.
     case suffix
     /// Match when the cookie's domain exactly matches the pattern.
     case exact
