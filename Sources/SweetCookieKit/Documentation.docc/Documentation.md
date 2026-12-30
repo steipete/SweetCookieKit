@@ -38,6 +38,11 @@ let record = BrowserCookieRecord(
 Most failures surface as ``BrowserCookieError``. For example, missing cookie stores report `.notFound`,
 and permission issues report `.accessDenied` with a user-facing hint in ``BrowserCookieError/accessDeniedHint``.
 
+When a user cancels a Chromium Safe Storage lookup, the importer stops checking aliases and throws
+`.keychainCancelled`. Treat this as a decision to stop the current attempt, even if the lookup was
+configured to disallow interaction. Both `.keychainCancelled` and `.accessDenied` provide an
+``BrowserCookieError/accessDeniedHint`` for callers that display permission errors.
+
 ## Topics
 
 ### Browser selection

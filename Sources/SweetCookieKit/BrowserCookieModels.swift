@@ -394,12 +394,15 @@ public enum BrowserCookieError: LocalizedError, Sendable {
     case notFound(browser: Browser, details: String)
     /// Access denied (for example Full Disk Access / Keychain denied).
     case accessDenied(browser: Browser, details: String)
+    /// The user cancelled Keychain access. Do not retry this lookup.
+    case keychainCancelled(browser: Browser, details: String)
     /// Store found but loading/parsing failed.
     case loadFailed(browser: Browser, details: String)
 
     public var errorDescription: String? {
         switch self {
-        case let .notFound(_, details), let .accessDenied(_, details), let .loadFailed(_, details):
+        case let .notFound(_, details), let .accessDenied(_, details),
+             let .keychainCancelled(_, details), let .loadFailed(_, details):
             details
         }
     }
@@ -407,7 +410,8 @@ public enum BrowserCookieError: LocalizedError, Sendable {
     /// Browser that produced the error.
     public var browser: Browser {
         switch self {
-        case let .notFound(browser, _), let .accessDenied(browser, _), let .loadFailed(browser, _):
+        case let .notFound(browser, _), let .accessDenied(browser, _),
+             let .keychainCancelled(browser, _), let .loadFailed(browser, _):
             browser
         }
     }
@@ -415,7 +419,7 @@ public enum BrowserCookieError: LocalizedError, Sendable {
     /// Optional guidance for user-facing permission errors.
     public var accessDeniedHint: String? {
         switch self {
-        case let .accessDenied(_, details):
+        case let .accessDenied(_, details), let .keychainCancelled(_, details):
             details
         case .notFound, .loadFailed:
             nil

@@ -394,6 +394,8 @@ extension BrowserCookieError {
         switch error {
         case .cookieDBNotFound:
             BrowserCookieError.notFound(browser: browser, details: error.localizedDescription)
+        case .keychainCancelled:
+            BrowserCookieError.keychainCancelled(browser: browser, details: error.localizedDescription)
         case .keychainDenied:
             BrowserCookieError.accessDenied(browser: browser, details: error.localizedDescription)
         case .sqliteFailed:
