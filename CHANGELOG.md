@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Stop Chromium Safe Storage lookups on explicit cancellation. Callers with exhaustive switches over `BrowserCookieError` must handle the new `.keychainCancelled` case.
+
 - Match whole domain labels with `.suffix` in all browser stores. Use `.contains` for partial names.
 
 ## 0.6.3 — 2026-12-22

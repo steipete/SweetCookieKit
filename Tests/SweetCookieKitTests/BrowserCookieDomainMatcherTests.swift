@@ -117,6 +117,16 @@ struct BrowserCookieDomainMatcherTests {
         let chromeIsAccessDenied = if case .accessDenied = chrome { true } else { false }
         #expect(chromeIsAccessDenied)
 
+        let cancelled = BrowserCookieError.mapChromeError(.keychainCancelled, browser: .opera)
+        guard case let .keychainCancelled(browser, details) = cancelled else {
+            Issue.record("Expected a distinct cancellation error")
+            return
+        }
+        #expect(browser == .opera)
+        #expect(cancelled.browser == .opera)
+        #expect(cancelled.accessDeniedHint == details)
+        #expect(cancelled.errorDescription == details)
+
         let gecko = BrowserCookieError.mapGeckoError(
             .cookieDBNotFound(path: "x", browser: .firefox),
             browser: .firefox)

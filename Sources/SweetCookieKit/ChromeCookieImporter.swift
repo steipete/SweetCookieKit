@@ -20,11 +20,13 @@ enum ChromeCookieImporter {
     enum ImportError: LocalizedError {
         case cookieDBNotFound(path: String)
         case keychainDenied
+        case keychainCancelled
         case sqliteFailed(message: String)
 
         var errorDescription: String? {
             switch self {
             case let .cookieDBNotFound(path): "Chromium Cookies DB not found at \(path)."
+            case .keychainCancelled: "Safe Storage Keychain access was cancelled."
             case .keychainDenied: "macOS Keychain denied access to Chrome Safe Storage."
             case let .sqliteFailed(message): "Failed to read Chromium cookies: \(message)"
             }
@@ -255,7 +257,7 @@ enum ChromeCookieImporter {
         }
         self.chromeSafeStorageKeyLock.unlock()
 
-        let selection = Self.selectSafeStorageLabel(
+        let selection = try Self.selectSafeStorageLabel(
             overrideLabels ?? Self.safeStorageLabels(for: browser),
             passwordLookup: rawLookup)
         let labels = selection.labels
@@ -274,6 +276,7 @@ enum ChromeCookieImporter {
         var password: String?
         for label in labels {
             let result = passwordLookup(label.service, label.account, true)
+            try Self.checkForCancellation(result.status)
             if let p = result.password {
                 password = p
                 break
@@ -383,13 +386,21 @@ enum ChromeCookieImporter {
         let promptContext: BrowserCookieKeychainPromptContext?
     }
 
+    private static func checkForCancellation(_ status: OSStatus) throws {
+        // Legacy Keychain dialogs can surface the original CSSM cancellation status.
+        if status == errSecUserCanceled || status == OSStatus(CSSMERR_CSP_USER_CANCELED) {
+            throw ImportError.keychainCancelled
+        }
+    }
+
     private static func selectSafeStorageLabel(
         _ labels: [(service: String, account: String)],
-        passwordLookup: SafeStoragePasswordLookup) -> SafeStorageSelection
+        passwordLookup: SafeStoragePasswordLookup) throws -> SafeStorageSelection
     {
         var interactionRequired: (service: String, account: String)?
         for label in labels {
             let result = passwordLookup(label.service, label.account, false)
+            try Self.checkForCancellation(result.status)
             if result.password != nil {
                 return SafeStorageSelection(labels: [label], allowInteraction: false, promptContext: nil)
             }

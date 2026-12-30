@@ -468,6 +468,37 @@ struct ChromeCookieImporterTests {
         ])
     }
 
+    @Test(arguments: [errSecUserCanceled, OSStatus(CSSMERR_CSP_USER_CANCELED)], [false, true])
+    func `cancelling a Safe Storage lookup stops alias selection`(status: OSStatus, cancelSecond: Bool) {
+        ChromeCookieImporter.resetSafeStorageKeyCacheForTesting()
+        BrowserCookieKeychainAccessGate.isDisabled = false
+        let recorder = LabelRecorder()
+        let lookup: ChromeCookieImporter.SafeStoragePasswordLookup = { service, account, allowInteraction in
+            recorder.record(service: service, account: account, allowInteraction: allowInteraction)
+            if cancelSecond, service == "First Safe Storage" {
+                return (status: errSecInteractionNotAllowed, password: nil)
+            }
+            return (status: status, password: nil)
+        }
+
+        #expect {
+            _ = try ChromeCookieImporter.chromeSafeStorageKey(
+                for: .opera,
+                labels: [
+                    (service: "First Safe Storage", account: "First"),
+                    (service: "Second Safe Storage", account: "Second"),
+                ],
+                passwordLookup: lookup)
+        } throws: { error in
+            guard case ChromeCookieImporter.ImportError.keychainCancelled = error else { return false }
+            return true
+        }
+        let queries = recorder.snapshot()
+        let services = cancelSecond ? ["First Safe Storage", "Second Safe Storage"] : ["First Safe Storage"]
+        #expect(queries.map(\.service) == services)
+        #expect(queries.allSatisfy { !$0.allowInteraction })
+    }
+
     @Test
     func `chrome safe storage key never upgrades a no interaction scope to interactive`() {
         ChromeCookieImporter.resetSafeStorageKeyCacheForTesting()
@@ -590,8 +621,8 @@ struct ChromeCookieImporterTests {
         #expect(recorder.snapshot().map(\.allowInteraction) == [false, true])
     }
 
-    @Test
-    func `chrome safe storage key stops after one cancelled interactive lookup`() {
+    @Test(arguments: [errSecUserCanceled, OSStatus(CSSMERR_CSP_USER_CANCELED)])
+    func `chrome safe storage key stops after one cancelled interactive lookup`(status: OSStatus) {
         ChromeCookieImporter.resetSafeStorageKeyCacheForTesting()
         BrowserCookieKeychainAccessGate.isDisabled = false
         let recorder = LabelRecorder()
@@ -599,11 +630,11 @@ struct ChromeCookieImporterTests {
         let lookup: ChromeCookieImporter.SafeStoragePasswordLookup = { service, account, allowInteraction in
             recorder.record(service: service, account: account, allowInteraction: allowInteraction)
             return allowInteraction
-                ? (status: errSecUserCanceled, password: nil)
+                ? (status: status, password: nil)
                 : (status: errSecInteractionNotAllowed, password: nil)
         }
 
-        #expect(throws: ChromeCookieImporter.ImportError.self) {
+        #expect {
             _ = try ChromeCookieImporter.chromeSafeStorageKey(
                 for: .chrome,
                 labels: [
@@ -611,6 +642,9 @@ struct ChromeCookieImporterTests {
                     (service: "Second Safe Storage", account: "Second"),
                 ],
                 passwordLookup: lookup)
+        } throws: { error in
+            guard case ChromeCookieImporter.ImportError.keychainCancelled = error else { return false }
+            return true
         }
         #expect(recorder.snapshot().map(\.allowInteraction) == [false, false, true])
     }
